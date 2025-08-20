@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BigQuery Agent - Data Engineering & Data Science Assistant</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Prism.js for syntax highlighting -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+    
+    <style>
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .card-hover {
+            transition: all 0.3s ease;
+        }
+        .card-hover:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+        .schema-tree {
+            max-height: 600px;
+            overflow-y: auto;
+        }
+        .loading-spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3498db;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .fade-in {
+            animation: fadeIn 0.5s ease-in;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .rotate-180 {
+            transform: rotate(180deg);
+        }
+        
+        .transition-transform {
+            transition: transform 0.2s ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <!-- Navigation -->
+    <nav class="gradient-bg text-white shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center py-4">
+                <div class="flex items-center space-x-3">
+                    <i class="fas fa-database text-2xl"></i>
+                    <h1 class="text-xl font-bold">BigQuery Agent</h1>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <span id="project-status" class="text-sm opacity-75"></span>
+                    <button id="logout-btn" onclick="logout()" class="hidden bg-white bg-opacity-20 hover:bg-opacity-30 px-4 py-2 rounded-lg transition-all">
+                        <i class="fas fa-sign-out-alt mr-2"></i>Logout
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        
+        <!-- Authentication Section -->
+        <div id="auth-section" class="mb-8">
+            <div class="bg-white rounded-xl shadow-lg p-6 card-hover">
+                <div class="text-center mb-6">
+                    <i class="fas fa-cloud text-4xl text-blue-500 mb-4"></i>
+                    <h2 class="text-2xl font-bold text-gray-800">Connect to BigQuery</h2>
+                    <p class="text-gray-600 mt-2">Enter your BigQuery project details to get started</p>
+                </div>
+                
+                <form id="auth-form" class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">BigQuery Project ID</label>
+                        <input type="text" id="project-id" name="project-id" required
+                               class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                               placeholder="your-project-id">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Credentials (Optional)</label>
+                        <input type="file" id="credentials-file" name="credentials-file" accept=".json" disabled
+                               class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-gray-100 cursor-not-allowed">
+                        <p class="text-sm text-gray-500 mt-1">File uploads coming soon. Currently uses Application Default Credentials (gcloud auth)</p>
+                    </div>
+                    
+                    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors">
+                        <i class="fas fa-plug mr-2"></i>Connect to BigQuery
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Schema Section -->
+        <div id="schema-section" class="hidden mb-8">
+            <div class="bg-white rounded-xl shadow-lg p-6 card-hover">
+                <div class="flex justify-between items-center mb-6">
+                    <div>
+                        <h2 class="text-2xl font-bold text-gray-800">Project Schema</h2>
+                        <p class="text-gray-600 mt-1">Explore your BigQuery project structure</p>
+                    </div>
+                    <div class="flex space-x-3">
+                        <button onclick="refreshSchema()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition-colors">
+                            <i class="fas fa-sync-alt mr-2"></i>Refresh
+                        </button>
+                        <button onclick="toggleCacheInfo()" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg transition-colors">
+                            <i class="fas fa-info-circle mr-2"></i>Cache Info
+                        </button>
+                    </div>
+                </div>
+                
+                <div id="schema-content" class="schema-tree">
+                    <!-- Schema content will be loaded here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Request Section -->
+        <div id="request-section" class="hidden mb-8">
+            <div class="bg-white rounded-xl shadow-lg p-6 card-hover">
+                <div class="text-center mb-6">
+                    <h2 class="text-2xl font-bold text-gray-800">Make a Request</h2>
+                    <p class="text-gray-600 mt-2">Ask for Data Engineering plans or Data Science notebooks</p>
+                </div>
+                
+                <form id="request-form" class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Your Request</label>
+                        <textarea id="user-request" name="user-request" rows="4" required
+                                  class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                  placeholder="e.g., 'Create a data pipeline for customer segmentation' or 'Analyze user behavior patterns and create visualizations'"></textarea>
+                    </div>
+                    
+                    <div class="flex justify-center">
+                        <button type="submit" class="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-semibold py-3 px-8 rounded-lg transition-all transform hover:scale-105">
+                            <i class="fas fa-magic mr-2"></i>Process Request
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Response Section -->
+        <div id="response-section" class="hidden">
+            <div class="bg-white rounded-xl shadow-lg p-6 card-hover">
+                <div class="flex justify-between items-center mb-6">
+                    <div>
+                        <h2 class="text-2xl font-bold text-gray-800">Agent Response</h2>
+                        <p class="text-gray-600 mt-1">Your request has been processed</p>
+                    </div>
+                    <div class="flex space-x-3">
+                        <button onclick="copyResponse()" class="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg transition-colors">
+                            <i class="fas fa-copy mr-2"></i>Copy
+                        </button>
+                        <button onclick="downloadResponse()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition-colors">
+                            <i class="fas fa-download mr-2"></i>Download
+                        </button>
+                    </div>
+                </div>
+                
+                <div id="response-content" class="bg-gray-900 text-gray-100 rounded-lg p-6 overflow-x-auto">
+                    <!-- Response content will be loaded here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Cache Info Modal -->
+        <div id="cache-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div class="bg-white rounded-xl p-6 max-w-2xl w-full mx-4 max-h-96 overflow-y-auto">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-xl font-bold text-gray-800">Cache Information</h3>
+                    <button onclick="toggleCacheInfo()" class="text-gray-500 hover:text-gray-700">
+                        <i class="fas fa-times text-xl"></i>
+                    </button>
+                </div>
+                <div id="cache-content">
+                    <!-- Cache info will be loaded here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Loading Overlay -->
+        <div id="loading-overlay" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div class="bg-white rounded-xl p-8 text-center">
+                <div class="loading-spinner mx-auto mb-4"></div>
+                <p class="text-lg font-semibold text-gray-800">Processing...</p>
+                <p class="text-gray-600" id="loading-message">Please wait while we process your request</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global state
+        let currentSchema = null;
+        let currentResponse = null;
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            checkProjectStatus();
+            setupEventListeners();
+        });
+
+        function setupEventListeners() {
+            document.getElementById('auth-form').addEventListener('submit', handleAuth);
+            document.getElementById('request-form').addEventListener('submit', handleRequest);
+        }
+
+        async function checkProjectStatus() {
+            try {
+                const response = await fetch('/api/project/status');
+                const data = await response.json();
+                
+                if (data.authenticated) {
+                    showAuthenticatedState(data.project_id);
+                    loadSchema();
+                }
+            } catch (error) {
+                console.error('Status check failed:', error);
+            }
+        }
+
+        async function handleAuth(event) {
+            event.preventDefault();
+            
+            const projectId = document.getElementById('project-id').value;
+            
+            if (!projectId) {
+                showError('Project ID is required');
+                return;
+            }
+            
+            showLoading('Connecting to BigQuery...');
+            
+            try {
+                const authData = {
+                    project_id: projectId,
+                    credentials_path: null  // We'll implement file handling later
+                };
+                
+                console.log('Sending authentication request:', authData);
+                
+                const response = await fetch('/api/auth', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(authData)
+                });
+                
+                console.log('Response status:', response.status);
+                console.log('Response headers:', response.headers);
+                
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    console.error('Response error:', errorText);
+                    throw new Error(`HTTP ${response.status}: ${errorText}`);
+                }
+                
+                const data = await response.json();
+                console.log('Response data:', data);
+                
+                if (data.success) {
+                    showSuccess(data.message);
+                    showAuthenticatedState(projectId);
+                    loadSchema();
+                } else {
+                    showError(data.message);
+                }
+            } catch (error) {
+                console.error('Authentication error:', error);
+                showError('Authentication failed: ' + error.message);
+            } finally {
+                hideLoading();
+            }
+        }
+
+        async function loadSchema() {
+            try {
+                const response = await fetch('/api/schema');
+                const data = await response.json();
+                
+                if (data.success) {
+                    currentSchema = data.schema;
+                    displaySchema(data.schema);
+                    showSuccess(`Schema loaded from ${data.source} (${data.cached_at})`);
+                } else {
+                    showError(data.error);
+                }
+            } catch (error) {
+                showError('Failed to load schema: ' + error.message);
+            }
+        }
+
+        function displaySchema(schema) {
+            const container = document.getElementById('schema-content');
+            
+            let html = `
+                <div class="mb-4 p-4 bg-blue-50 rounded-lg">
+                    <h3 class="font-semibold text-blue-800">Project: ${schema.project_id}</h3>
+                    <p class="text-blue-600 text-sm">${Object.keys(schema.datasets).length} datasets found</p>
+                </div>
+            `;
+            
+            Object.entries(schema.datasets).forEach(([datasetName, dataset]) => {
+                const tableCount = Object.keys(dataset.tables).length;
+                const samplingInfo = dataset.sampling_summary;
+                
+                html += `
+                    <div class="border border-gray-200 rounded-lg mb-4 overflow-hidden">
+                        <div class="bg-gray-50 px-4 py-3 border-b border-gray-200">
+                            <div class="flex justify-between items-center">
+                                <h4 class="font-semibold text-gray-800">
+                                    <i class="fas fa-database mr-2 text-blue-500"></i>${datasetName}
+                                </h4>
+                                <span class="text-sm text-gray-600">${tableCount} tables</span>
+                            </div>
+                            ${dataset.description ? `<p class="text-sm text-gray-600 mt-1">${dataset.description}</p>` : ''}
+                            ${samplingInfo ? `
+                                <div class="mt-2 p-2 bg-yellow-50 rounded border border-yellow-200">
+                                    <p class="text-sm text-yellow-800">
+                                        <i class="fas fa-info-circle mr-1"></i>
+                                        ${samplingInfo.note}
+                                    </p>
+                                    <p class="text-xs text-yellow-700 mt-1">
+                                        Query pattern: <code class="bg-yellow-100 px-1 rounded">${samplingInfo.query_pattern}</code>
+                                    </p>
+                                </div>
+                            ` : ''}
+                        </div>
+                        <div class="p-4">
+                            ${Object.entries(dataset.tables).map(([tableName, table], tableIndex) => {
+                                const colCount = table.columns ? table.columns.length : 0;
+                                const isRep = table.is_representative;
+                                const tableId = `table-${datasetName}-${tableName}`;
+                                
+                                return `
+                                    <div class="border border-gray-200 rounded-lg mb-3 overflow-hidden">
+                                        <div class="bg-white px-4 py-3 border-b border-gray-200 cursor-pointer hover:bg-gray-50 transition-colors"
+                                             onclick="toggleTableDetails('${tableId}')">
+                                            <div class="flex justify-between items-center">
+                                                <div class="flex items-center space-x-2">
+                                                    <i class="fas fa-table text-gray-400"></i>
+                                                    <span class="font-mono text-sm font-semibold">${tableName}</span>
+                                                    ${isRep ? '<span class="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded">REP</span>' : ''}
+                                                </div>
+                                                <div class="flex items-center space-x-2">
+                                                    <span class="text-sm text-gray-500">${colCount} columns</span>
+                                                    <i class="fas fa-chevron-down text-gray-400 transition-transform" id="icon-${tableId}"></i>
+                                                </div>
+                                            </div>
+                                            ${table.description ? `<p class="text-sm text-gray-600 mt-1">${table.description}</p>` : ''}
+                                        </div>
+                                        <div class="hidden" id="${tableId}">
+                                            <div class="p-4 bg-gray-50">
+                                                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                                                    <div>
+                                                        <h5 class="font-semibold text-gray-800 mb-3">Table Information</h5>
+                                                        <div class="space-y-2 text-sm">
+                                                            ${table.row_count ? `<div><span class="font-medium">Rows:</span> ${table.row_count.toLocaleString()}</div>` : ''}
+                                                            ${table.size_bytes ? `<div><span class="font-medium">Size:</span> ${(table.size_bytes / (1024*1024)).toFixed(2)} MB</div>` : ''}
+                                                            ${table.created ? `<div><span class="font-medium">Created:</span> ${new Date(table.created).toLocaleDateString()}</div>` : ''}
+                                                            ${table.modified ? `<div><span class="font-medium">Modified:</span> ${new Date(table.modified).toLocaleDateString()}</div>` : ''}
+                                                        </div>
+                                                    </div>
+                                                    <div>
+                                                        <h5 class="font-semibold text-gray-800 mb-3">Columns (${colCount})</h5>
+                                                        <div class="space-y-2">
+                                                            ${table.columns ? table.columns.map((col, colIndex) => `
+                                                                <div class="bg-white p-3 rounded border border-gray-200">
+                                                                    <div class="flex justify-between items-start mb-2">
+                                                                        <span class="font-mono text-sm font-medium text-gray-800">${col.name}</span>
+                                                                        <div class="flex space-x-2">
+                                                                            <span class="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded">${col.type}</span>
+                                                                            ${col.mode && col.mode !== 'NULLABLE' ? `<span class="bg-orange-100 text-orange-800 text-xs px-2 py-1 rounded">${col.mode}</span>` : ''}
+                                                                        </div>
+                                                                    </div>
+                                                                    ${col.description ? `<p class="text-xs text-gray-600 mb-2">${col.description}</p>` : ''}
+                                                                    <div class="text-xs text-gray-500">
+                                                                        <span class="font-medium">Sample Values:</span>
+                                                                        <div class="mt-1 space-y-1">
+                                                                            ${generateSampleValues(col.type, col.name)}
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            `).join('') : '<p class="text-gray-500">No column information available</p>'}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+                `;
+            });
+            
+            container.innerHTML = html;
+        }
+        
+        function toggleTableDetails(tableId) {
+            const tableContent = document.getElementById(tableId);
+            const icon = document.getElementById(`icon-${tableId}`);
+            
+            if (tableContent.classList.contains('hidden')) {
+                tableContent.classList.remove('hidden');
+                icon.classList.add('rotate-180');
+            } else {
+                tableContent.classList.add('hidden');
+                icon.classList.remove('rotate-180');
+            }
+        }
+        
+        function generateSampleValues(dataType, columnName) {
+            // Generate sample values based on data type and column name
+            const samples = [];
+            
+            if (dataType === 'STRING' || dataType === 'VARCHAR') {
+                if (columnName.toLowerCase().includes('email')) {
+                    samples.push('user@example.com', 'admin@company.com');
+                } else if (columnName.toLowerCase().includes('name')) {
+                    samples.push('John Doe', 'Jane Smith');
+                } else if (columnName.toLowerCase().includes('id')) {
+                    samples.push('ID_001', 'ID_002');
+                } else {
+                    samples.push('Sample Text', 'Another Value');
+                }
+            } else if (dataType === 'INTEGER' || dataType === 'INT64') {
+                samples.push('123', '456', '789');
+            } else if (dataType === 'FLOAT' || dataType === 'FLOAT64') {
+                samples.push('12.34', '56.78', '90.12');
+            } else if (dataType === 'BOOLEAN' || dataType === 'BOOL') {
+                samples.push('true', 'false');
+            } else if (dataType === 'DATE') {
+                samples.push('2023-01-01', '2023-12-31');
+            } else if (dataType === 'TIMESTAMP') {
+                samples.push('2023-01-01 10:00:00', '2023-12-31 23:59:59');
+            } else if (dataType === 'NUMERIC' || dataType === 'DECIMAL') {
+                samples.push('123.45', '678.90');
+            } else {
+                samples.push('Sample Value', 'Unknown Type');
+            }
+            
+            return samples.map(sample => `<code class="bg-gray-100 px-1 py-0.5 rounded text-xs">${sample}</code>`).join(' ');
+        }
+
+        async function handleRequest(event) {
+            event.preventDefault();
+            
+            const request = document.getElementById('user-request').value;
+            if (!request) {
+                showError('Request is required');
+                return;
+            }
+            
+            showLoading('Processing your request...');
+            
+            try {
+                const response = await fetch('/api/process', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ request })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    currentResponse = data.response;
+                    displayResponse(data);
+                    showSuccess('Request processed successfully!');
+                } else {
+                    showError(data.error);
+                }
+            } catch (error) {
+                showError('Request failed: ' + error.message);
+            } finally {
+                hideLoading();
+            }
+        }
+
+        function displayResponse(data) {
+            const container = document.getElementById('response-content');
+            
+            // Format the response for better display
+            let formattedResponse = data.response;
+            
+            // Add request info
+            formattedResponse = `# Request: ${data.request}\n\n# Response Type: ${data.message_type}\n\n${formattedResponse}`;
+            
+            container.innerHTML = `<pre><code class="language-markdown">${formattedResponse}</code></pre>`;
+            
+            // Highlight syntax
+            Prism.highlightAll();
+            
+            // Show response section
+            document.getElementById('response-section').classList.remove('hidden');
+            document.getElementById('response-section').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        async function refreshSchema() {
+            showLoading('Refreshing schema...');
+            try {
+                const response = await fetch('/api/schema?use_cache=false');
+                const data = await response.json();
+                
+                if (data.success) {
+                    currentSchema = data.schema;
+                    displaySchema(data.schema);
+                    showSuccess('Schema refreshed successfully!');
+                } else {
+                    showError(data.error);
+                }
+            } catch (error) {
+                showError('Failed to refresh schema: ' + error.message);
+            } finally {
+                hideLoading();
+            }
+        }
+
+        async function toggleCacheInfo() {
+            const modal = document.getElementById('cache-modal');
+            const content = document.getElementById('cache-content');
+            
+            if (modal.classList.contains('hidden')) {
+                try {
+                    const response = await fetch('/api/cache/status');
+                    const data = await response.json();
+                    
+                    if (data.success) {
+                        let html = `
+                            <div class="mb-4 p-3 bg-blue-50 rounded-lg">
+                                <p class="text-sm text-blue-800"><strong>Cache Directory:</strong> ${data.cache_dir}</p>
+                            </div>
+                        `;
+                        
+                        if (data.cache_files.length > 0) {
+                            html += `
+                                <div class="space-y-2">
+                                    <h4 class="font-semibold text-gray-800">Cache Files:</h4>
+                                    ${data.cache_files.map(cache => `
+                                        <div class="flex justify-between items-center p-2 bg-gray-50 rounded">
+                                            <span class="text-sm font-mono">${cache.filename}</span>
+                                            <span class="text-xs text-gray-500">${cache.age_hours}h old</span>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            `;
+                        } else {
+                            html += '<p class="text-gray-600">No cache files found.</p>';
+                        }
+                        
+                        content.innerHTML = html;
+                    } else {
+                        content.innerHTML = '<p class="text-red-600">Failed to load cache information.</p>';
+                    }
+                } catch (error) {
+                    content.innerHTML = '<p class="text-red-600">Error loading cache information.</p>';
+                }
+                
+                modal.classList.remove('hidden');
+            } else {
+                modal.classList.add('hidden');
+            }
+        }
+
+        function showAuthenticatedState(projectId) {
+            document.getElementById('auth-section').classList.add('hidden');
+            document.getElementById('schema-section').classList.remove('hidden');
+            document.getElementById('request-section').classList.remove('hidden');
+            document.getElementById('logout-btn').classList.remove('hidden');
+            document.getElementById('project-status').textContent = `Project: ${projectId}`;
+        }
+
+        function logout() {
+            window.location.href = '/logout';
+        }
+
+        function showLoading(message) {
+            document.getElementById('loading-message').textContent = message;
+            document.getElementById('loading-overlay').classList.remove('hidden');
+        }
+
+        function hideLoading() {
+            document.getElementById('loading-overlay').classList.add('hidden');
+        }
+
+        function showSuccess(message) {
+            // Simple success notification
+            const notification = document.createElement('div');
+            notification.className = 'fixed top-4 right-4 bg-green-500 text-white px-6 py-3 rounded-lg shadow-lg z-50 fade-in';
+            notification.innerHTML = `<i class="fas fa-check mr-2"></i>${message}`;
+            document.body.appendChild(notification);
+            
+            setTimeout(() => {
+                notification.remove();
+            }, 3000);
+        }
+
+        function showError(message) {
+            // Simple error notification
+            const notification = document.createElement('div');
+            notification.className = 'fixed top-4 right-4 bg-red-500 text-white px-6 py-3 rounded-lg shadow-lg z-50 fade-in';
+            notification.innerHTML = `<i class="fas fa-exclamation-triangle mr-2"></i>${message}`;
+            document.body.appendChild(notification);
+            
+            setTimeout(() => {
+                notification.remove();
+            }, 5000);
+        }
+
+        function copyResponse() {
+            if (currentResponse) {
+                navigator.clipboard.writeText(currentResponse).then(() => {
+                    showSuccess('Response copied to clipboard!');
+                });
+            }
+        }
+
+        function downloadResponse() {
+            if (currentResponse) {
+                const blob = new Blob([currentResponse], { type: 'text/markdown' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `bigquery_agent_response_${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.md`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                showSuccess('Response downloaded!');
+            }
+        }
+    </script>
+</body>
+</html>

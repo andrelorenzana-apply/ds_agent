@@ -1,0 +1,17 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+notebooks/
+cache/
+backups/
+logs/
+
+*.egg-info
+
+# Virtual environments
+.venv
+.env
+.ipynb_checkpoints/

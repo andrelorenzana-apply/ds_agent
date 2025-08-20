@@ -1,0 +1,23 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	classify_message(classify_message)
+	analyze_schema(analyze_schema)
+	handle_data_engineering(handle_data_engineering)
+	handle_data_science(handle_data_science)
+	create_final_response(create_final_response)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> classify_message;
+	analyze_schema --> handle_data_engineering;
+	analyze_schema --> handle_data_science;
+	classify_message --> analyze_schema;
+	handle_data_engineering --> create_final_response;
+	handle_data_science --> create_final_response;
+	create_final_response --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc

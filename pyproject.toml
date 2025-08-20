@@ -1,0 +1,29 @@
+[project]
+name = "langgraph-project-test"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "db-dtypes>=1.4.3",
+    "fastapi>=0.116.1",
+    "flask>=3.1.1",
+    "flask-cors>=6.0.1",
+    "google-cloud-bigquery>=3.35.1",
+    "ipykernel>=6.30.1",
+    "jupyter>=1.1.1",
+    "lab>=8.4",
+    "langchain-google-genai>=2.1.9",
+    "langchain-google-vertexai>=2.0.28",
+    "langchain[anthrophic,gemini]>=0.3.27",
+    "langgraph>=0.6.5",
+    "marimo>=0.14.17",
+    "matplotlib>=3.10.5",
+    "nbformat>=5.10.4",
+    "numpy>=2.3.2",
+    "pandas>=2.3.1",
+    "papermill>=2.6.0",
+    "python-dotenv>=1.1.1",
+    "seaborn>=0.13.2",
+    "uvicorn>=0.35.0",
+]
